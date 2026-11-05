@@ -15,6 +15,14 @@ class ChatRequest(BaseModel):
         default=None,
         description="Existing conversation ID. Omit to start a new conversation.",
     )
+    eval_mode: bool = Field(
+        default=False,
+        description="Enable evaluation mode with node traces (requires EVAL_HOOKS_ENABLED=true).",
+    )
+    thread_id: str | None = Field(
+        default=None,
+        description="Explicit thread ID for isolated LangGraph checkpoints.",
+    )
 
     @field_validator("message")
     @classmethod
@@ -48,6 +56,7 @@ class ChatResponse(BaseModel):
     selected_agent: str
     routed_to_specialist: bool
     usage: dict[str, int] = Field(default_factory=dict)
+    node_trace: list[dict] | None = Field(default=None, description="Step-by-step node execution trace")
 
 
 class ChatEvent(BaseModel):

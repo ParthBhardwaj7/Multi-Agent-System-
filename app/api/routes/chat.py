@@ -3,7 +3,7 @@
 import json
 from collections.abc import AsyncIterator
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from fastapi.responses import StreamingResponse
 from langgraph.graph.state import CompiledStateGraph
 
@@ -29,13 +29,17 @@ def _sse(event: str, data: dict) -> str:
 async def chat(
     payload: ChatRequest,
     request: Request,
+    response: Response,
     session: SessionDep,
     current_user: CurrentUser,
     _: RateLimitedDeps,
 ) -> ChatResponse:
     service = ChatService(graph=_graph(), session=session)
     result = await service.run_turn(current_user, payload)
-    response = ChatResponse(
+    from app.eval_hooks import is_eval_hooks_enabled
+    eval_enabled = is_eval_hooks_enabled()
+
+    response_obj = ChatResponse(
         conversation_id=result.conversation_id,
         response=result.response,
         intent=result.intent,  # type: ignore[arg-type]
@@ -43,8 +47,12 @@ async def chat(
         selected_agent=result.selected_agent,
         routed_to_specialist=result.routed_to_specialist,
         usage=result.usage,
+        node_trace=result.node_trace if eval_enabled else None,
     )
-    return response
+    if eval_enabled:
+        from app.eval_hooks.tracing import inject_trace_headers
+        inject_trace_headers(response)
+    return response_obj
 
 
 @router.post("/stream")

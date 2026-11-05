@@ -43,6 +43,7 @@ class TurnResult:
     routed_to_specialist: bool
     usage: dict[str, int] = field(default_factory=dict)
     latency_ms: float = 0.0
+    node_trace: list[dict[str, Any]] | None = None
 
 
 class ChatService:
@@ -73,8 +74,15 @@ class ChatService:
         conversation = await self._resolve_conversation(principal, request)
         base_state, expected_version = await self._prepare_state(principal, conversation, request)
 
-        final_state = await self._execute_graph(base_state, conversation.id, token_sink=None)
+        from app.eval_hooks import is_eval_hooks_enabled
+        eval_enabled = is_eval_hooks_enabled()
+        thread_id = (request.thread_id if eval_enabled and getattr(request, "thread_id", None) else conversation.id)
+
+        final_state = await self._execute_graph(base_state, thread_id, token_sink=None)
         result = self._result_from_state(conversation.id, final_state, start)
+        if eval_enabled and getattr(request, "eval_mode", False):
+            from app.eval_hooks.node_trace import extract_node_trace
+            result.node_trace = extract_node_trace(final_state)
         await self._persist_and_learn(
             principal, conversation, request, final_state, expected_version
         )
