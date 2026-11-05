@@ -49,7 +49,7 @@ class RouterAgent(BaseAgent):
                 RouterOutput,
                 self._build_messages(state),
                 temperature=0.0,
-                max_tokens=64,
+                max_tokens=512,
             )
         except LLMError:
             # Fail-safe: classify as general with zero confidence so the policy
@@ -67,6 +67,16 @@ class RouterAgent(BaseAgent):
             "router_completed",
             intent=output.intent,
             confidence=output.confidence,
+        )
+        from app.observability.agent_tracer import record_router_decision
+
+        record_router_decision(
+            span=None,
+            intent=output.intent,
+            confidence=output.confidence,
+            selected_agent=output.intent,
+            routing_reason="high_confidence" if output.confidence >= 0.8 else "low_confidence",
+            prompt_version=self.prompt_version(),
         )
         return {
             "intent": output.intent,

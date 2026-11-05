@@ -66,7 +66,14 @@ class DatabaseAgent(BaseAgent):
                         QueryPlan,
                         self._build_messages(state),
                         temperature=0.0,
-                        max_tokens=512,
+                        max_tokens=1024,
+                    )
+                    logger.info(
+                        "database_plan",
+                        table=plan.table,
+                        columns=plan.columns,
+                        filters=[(item.column, item.op) for item in plan.filters],
+                        answerable=plan.answerable,
                     )
                     result = await tool.execute_plan(plan, user_role=user_role)
                 except LLMError as exc:

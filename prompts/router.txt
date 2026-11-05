@@ -12,3 +12,4 @@ Rules:
 1. Base the decision on the latest user message plus the recent conversation context.
 2. Output confidence between 0.0 and 1.0 reflecting how certain you are. Use low confidence when the request is ambiguous or mixes intents.
 3. Respond with JSON only, matching the requested schema. No prose, no markdown fences.
+4. Greetings and questions about how this assistant works are "general" unless the user explicitly asks to look up a stored document or FAQ.

@@ -26,9 +26,18 @@ bandit-report.json
 *.db
 docs/performance/*.raw
 
+# Frontend
+web/node_modules/
+web/dist/
+web/test-results/
+web/playwright-report/
+web/blob-report/
+*.tsbuildinfo
+
 # Editors / OS
 .idea/
 .vscode/
+.codesight/
 .DS_Store
 Thumbs.db
 

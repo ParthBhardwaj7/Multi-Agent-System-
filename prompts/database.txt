@@ -14,5 +14,6 @@ Rules:
 4. Use "contains" on question/title/content text columns when the user gives keywords.
 5. Limit rows to at most 10 unless the user explicitly asks for an exhaustive list.
 6. If the question cannot be mapped to these tables, set "answerable" to false and explain in "reason".
+7. Filter values must be short keywords, never the whole user sentence. For "return policy", filter title with contains "return".
 
 Respond with JSON only, matching the requested schema.

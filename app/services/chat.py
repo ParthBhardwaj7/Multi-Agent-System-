@@ -159,7 +159,9 @@ class ChatService:
                     "intent": result.intent,
                     "confidence": result.confidence,
                     "selected_agent": result.selected_agent,
+                    "fallback_reason": final_state.get("fallback_reason"),
                     "latency_ms": result.latency_ms,
+                    "usage": result.usage,
                 },
             }
         finally:
@@ -234,8 +236,20 @@ class ChatService:
             result_state: Any = await self.graph.ainvoke(state, config=graph_config)
             final_state: GraphState = result_state
             usage = usage_sink.get() or []
+            aggregated_usage = _aggregate_usage(usage)
             final_state.setdefault("metadata", {})
-            final_state["metadata"]["usage"] = _aggregate_usage(usage)
+            final_state["metadata"]["usage"] = aggregated_usage
+
+            from app.observability.agent_tracer import record_token_usage_telemetry
+
+            settings = get_settings()
+            token_telemetry = record_token_usage_telemetry(
+                span=None,
+                model=settings.openai_model,
+                input_tokens=aggregated_usage.get("input_tokens", 0),
+                output_tokens=aggregated_usage.get("output_tokens", 0),
+            )
+            final_state["metadata"]["cost_usd"] = token_telemetry["cost_usd"]
             return final_state
         finally:
             usage_sink.reset(sink_token)
@@ -268,7 +282,13 @@ class ChatService:
                 events.append(
                     {
                         "event": "agent_started",
-                        "data": {"agent": payload.get("selected_agent")},
+                        "data": {
+                            "agent": payload.get("selected_agent"),
+                            "fallback_reason": payload.get("fallback_reason"),
+                            "routed_to_specialist": payload.get("routed_to_specialist"),
+                            "intent": payload.get("intent"),
+                            "confidence": payload.get("confidence"),
+                        },
                     }
                 )
             elif node == "specialist":
@@ -337,6 +357,7 @@ class ChatService:
                     "confidence": final_state.get("confidence"),
                     "selected_agent": final_state.get("selected_agent"),
                     "routed_to_specialist": final_state.get("routed_to_specialist", False),
+                    "fallback_reason": final_state.get("fallback_reason"),
                 },
             )
             try:
@@ -368,7 +389,10 @@ class ChatService:
     ) -> None:
         semantic = SemanticMemoryStore(self.session, self._provider())
         try:
-            stored = await semantic.remember_explicit(user_id, conversation_id, message)
+            if self.memory_extraction_enabled:
+                stored = await semantic.extract_and_remember(user_id, conversation_id, message)
+            else:
+                stored = await semantic.remember_explicit(user_id, conversation_id, message)
             if stored:
                 await self.session.commit()
         except Exception as exc:  # noqa: BLE001 - memory write failure never breaks chat

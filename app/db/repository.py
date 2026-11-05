@@ -216,33 +216,87 @@ class MemoryRepository:
         content: str,
         embedding: list[float] | None,
         embedding_model: str | None,
+        content_hash: str | None = None,
+        expires_at: datetime | None = None,
     ) -> Memory:
         memory = Memory(
             user_id=user_id,
             conversation_id=conversation_id,
             kind=kind,
             content=content,
+            content_hash=content_hash,
             embedding=embedding,
             embedding_model=embedding_model,
+            expires_at=expires_at,
         )
         self.session.add(memory)
         await self.session.flush()
         return memory
 
-    async def list_for_user(self, user_id: str, *, limit: int = 500) -> list[Memory]:
+    async def get_by_hash(self, user_id: str, content_hash: str) -> Memory | None:
         result = await self.session.execute(
-            select(Memory)
-            .where(Memory.user_id == user_id)
-            .order_by(Memory.created_at.desc())
-            .limit(limit)
+            select(Memory).where(
+                Memory.user_id == user_id,
+                Memory.content_hash == content_hash,
+                Memory.is_deleted.is_(False),
+            )
         )
+        return result.scalar_one_or_none()
+
+    async def list_for_user(
+        self, user_id: str, *, limit: int = 500, include_expired: bool = False
+    ) -> list[Memory]:
+        now = utcnow()
+        stmt = select(Memory).where(Memory.user_id == user_id, Memory.is_deleted.is_(False))
+        if not include_expired:
+            stmt = stmt.where((Memory.expires_at.is_(None)) | (Memory.expires_at > now))
+        stmt = stmt.order_by(Memory.created_at.desc()).limit(limit)
+        result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
+    async def delete_for_user(self, user_id: str, memory_id: str) -> bool:
+        result = await self.session.execute(
+            select(Memory).where(
+                Memory.id == memory_id, Memory.user_id == user_id, Memory.is_deleted.is_(False)
+            )
+        )
+        memory = result.scalar_one_or_none()
+        if not memory:
+            return False
+        memory.is_deleted = True
+        await self.session.flush()
+        return True
+
+    async def purge_for_user(self, user_id: str) -> int:
+        result = await self.session.execute(
+            select(Memory).where(Memory.user_id == user_id, Memory.is_deleted.is_(False))
+        )
+        memories = list(result.scalars().all())
+        for m in memories:
+            m.is_deleted = True
+        await self.session.flush()
+        return len(memories)
+
+    async def touch(self, memory_id: str) -> None:
+        result = await self.session.execute(select(Memory).where(Memory.id == memory_id))
+        memory = result.scalar_one_or_none()
+        if memory:
+            memory.access_count += 1
+            memory.last_accessed_at = utcnow()
+            await self.session.flush()
+
     async def count_for_user(self, user_id: str) -> int:
+        now = utcnow()
         return int(
             (
                 await self.session.execute(
-                    select(func.count()).select_from(Memory).where(Memory.user_id == user_id)
+                    select(func.count())
+                    .select_from(Memory)
+                    .where(
+                        Memory.user_id == user_id,
+                        Memory.is_deleted.is_(False),
+                        (Memory.expires_at.is_(None)) | (Memory.expires_at > now),
+                    )
                 )
             ).scalar_one()
         )

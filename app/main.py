@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.middleware import RequestContextMiddleware
-from app.api.routes import auth, chat, conversations, health
+from app.api.routes import actions, auth, chat, console, conversations, feedback, health, memories
 from app.config.settings import get_settings
 from app.core.errors import AppError, RateLimitError
 from app.observability.logging import configure_logging, get_logger, request_id_var
@@ -70,7 +70,11 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(chat.router)
+    app.include_router(actions.router)
+    app.include_router(feedback.router)
     app.include_router(conversations.router)
+    app.include_router(console.router)
+    app.include_router(memories.router)
 
     _register_exception_handlers(app)
     return app

@@ -96,9 +96,16 @@ class Memory(Base):
     )
     kind: Mapped[str] = mapped_column(String(32), default="fact")  # preference | fact | context
     content: Mapped[str] = mapped_column(Text)
+    content_hash: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
     embedding: Mapped[list | None] = mapped_column(JsonType, nullable=True)
     embedding_model: Mapped[str | None] = mapped_column(String(128), nullable=True)
     score: Mapped[float] = mapped_column(Float, default=0.0)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False)
+    access_count: Mapped[int] = mapped_column(Integer, default=0)
+    last_accessed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -164,4 +171,28 @@ class CheckpointWrite(Base):
             "idx",
             name="uq_checkpoint_writes_identity",
         ),
+    )
+
+
+class ToolAuditLog(Base):
+    """Audit log tracking every tool execution for security, reliability, and debugging."""
+
+    __tablename__ = "tool_audit_logs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    conversation_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    request_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    user_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    tool_name: Mapped[str] = mapped_column(String(64), index=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    input_payload: Mapped[dict] = mapped_column("input_payload", JsonType, default=dict)
+    output_payload: Mapped[dict] = mapped_column("output_payload", JsonType, default=dict)
+    # status: success | error | cached | unauthorized | timeout
+    status: Mapped[str] = mapped_column(String(16))
+    latency_ms: Mapped[float] = mapped_column(Float, default=0.0)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    __table_args__ = (
+        Index("ix_tool_audit_logs_tool_created", "tool_name", "created_at"),
     )

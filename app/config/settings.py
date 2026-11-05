@@ -90,6 +90,10 @@ class Settings(BaseSettings):
     otel_exporter_otlp_endpoint: str = ""
     otel_traces_enabled: bool = False
     metrics_enabled: bool = True
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
+    langfuse_host: str = "https://cloud.langfuse.com"
+    langfuse_enabled: bool = False
 
     @field_validator("log_level")
     @classmethod

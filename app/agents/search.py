@@ -47,7 +47,7 @@ class SearchAgent(BaseAgent):
                     SearchQueryPrep,
                     self._build_messages(state),
                     temperature=0.0,
-                    max_tokens=128,
+                    max_tokens=512,
                 )
                 query = sanitize_for_tool(prepared.query)
                 result = await tool.search(query)

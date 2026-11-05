@@ -22,6 +22,7 @@ from app.core.errors import (
     LLMTimeoutError,
 )
 from app.core.retry import with_retries
+from app.llm.embeddings import local_embed, uses_local_embeddings
 from app.llm.models import ChatMessage, LLMResponse, StreamResult, TokenChunk, Usage
 from app.observability import metrics
 from app.observability.logging import get_logger
@@ -116,13 +117,17 @@ class OpenAIProvider:
 
     def __init__(self, api_key: str | None = None, base_url: str | None = None) -> None:
         settings = get_settings()
+        self._base_url = base_url or settings.openai_base_url or ""
         self._client = AsyncOpenAI(
             api_key=api_key or settings.openai_api_key,
-            base_url=base_url or settings.openai_base_url or None,
+            base_url=self._base_url or None,
             timeout=settings.openai_timeout_seconds,
             max_retries=0,  # we own retry policy
         )
         self._default_model = settings.openai_model
+
+    def _groq_gateway(self) -> bool:
+        return "groq.com" in self._base_url.lower()
 
     async def complete(
         self,
@@ -152,14 +157,19 @@ class OpenAIProvider:
                 "max_tokens": max_tokens,
             }
             if response_schema is not None:
-                kwargs["response_format"] = {
-                    "type": "json_schema",
-                    "json_schema": {
-                        "name": "structured_output",
-                        "strict": True,
-                        "schema": response_schema,
-                    },
-                }
+                # Groq accepts JSON mode. Strict OpenAI json_schema is not
+                # reliable on every Groq model, so the caller still validates.
+                if self._groq_gateway():
+                    kwargs["response_format"] = {"type": "json_object"}
+                else:
+                    kwargs["response_format"] = {
+                        "type": "json_schema",
+                        "json_schema": {
+                            "name": "structured_output",
+                            "strict": True,
+                            "schema": response_schema,
+                        },
+                    }
 
             def _call() -> Any:
                 return self._client.chat.completions.create(**kwargs)
@@ -226,14 +236,16 @@ class OpenAIProvider:
             nonlocal start
             aggregated = StreamResult(content="", model=resolved_model)
             try:
-                stream = await self._client.chat.completions.create(
-                    model=resolved_model,
-                    messages=[m.model_dump() for m in messages],
-                    temperature=temperature,
-                    max_tokens=max_tokens,
-                    stream=True,
-                    stream_options={"include_usage": True},  # type: ignore[call-overload]
-                )
+                stream_kwargs: dict[str, Any] = {
+                    "model": resolved_model,
+                    "messages": [m.model_dump() for m in messages],
+                    "temperature": temperature,
+                    "max_tokens": max_tokens,
+                    "stream": True,
+                }
+                if not self._groq_gateway():
+                    stream_kwargs["stream_options"] = {"include_usage": True}
+                stream = await self._client.chat.completions.create(**stream_kwargs)
                 async for event in stream:
                     if event.choices:
                         delta = event.choices[0].delta
@@ -281,6 +293,8 @@ class OpenAIProvider:
     async def embed(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             return []
+        if uses_local_embeddings():
+            return local_embed(texts)
         span = tracer.start_span("llm.openai.embed")
         safe_set_attributes(span, {"llm.operation": "embed", "llm.batch_size": len(texts)})
         start = time.monotonic()

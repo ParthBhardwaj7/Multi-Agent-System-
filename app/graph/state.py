@@ -43,6 +43,16 @@ class GraphState(TypedDict, total=False):
     routed_to_specialist: bool
     fallback_reason: str | None
 
+    # --- Human-in-the-Loop (HITL) ---
+    requires_approval: bool
+    pending_action: str | None
+    approval_reason: str | None
+    approval_status: str | None
+    approval_signature: str | None
+    approval_expires_at: float | None
+    approval_nonce: str | None
+    consumed_approval_nonces: Annotated[list[str], operator.add]
+
     # --- Specialist output ---
     specialist_result: SpecialistResult | None
 

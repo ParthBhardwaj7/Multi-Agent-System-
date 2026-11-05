@@ -80,6 +80,19 @@ docs/               # HLD, LLD, ARCHITECTURE, API, DATABASE, SECURITY,
                     # OBSERVABILITY, TESTING, EVALUATION, DEPLOYMENT, DEVELOPMENT
 ```
 
+## Control Center
+
+The developer UI lives in `web/` and talks to the real API (chat, SSE, conversations, runs, memory, health). It does not ship sample conversations.
+
+```bash
+# API on :8000, then:
+cd web
+npm install
+npm run dev
+```
+
+Open http://localhost:3000. Sign in with `BOOTSTRAP_ADMIN_API_KEY` from `.env` after `python scripts/seed_local.py`. The checked-in example uses a Groq-compatible `OPENAI_BASE_URL` for chat and a local hash embedding model, because Groq does not serve embeddings. Search uses Tavily when `SEARCH_API_KEY` is set.
+
 ## Local Setup (Docker)
 
 ```bash
@@ -138,12 +151,24 @@ pytest tests/unit tests/integration tests/e2e tests/security --cov=app
 ## Running Evaluation
 
 ```bash
-python scripts/generate_eval_dataset.py                  # (re)build the golden dataset
-python scripts/run_evaluation.py --router heuristic      # CI mode, no API key
-python scripts/run_evaluation.py --router llm            # real model (needs OPENAI_API_KEY)
+# 1. (Re)generate the 105+ golden test scenarios across 6 core categories
+python scripts/generate_scenarios.py
+
+# 2. Run the 7-metric evaluation benchmark and A/B memory experiment
+python -m tests.evaluation.run_eval
+
+# 3. Or run via pytest
+pytest tests/evaluation -v
 ```
 
-Machine-readable reports land in `docs/evaluation/`.
+Machine-readable reports land in `tests/evaluation/evaluation_report.md`.
+
+## Enterprise Platform Capabilities
+
+- **Human-in-the-Loop (HITL)**: Sensitive queries trigger LangGraph `interrupt()`, saving checkpoint state. Resume or reject via `POST /v1/chat/{conversation_id}/approval` or inspect via `GET /v1/chat/{conversation_id}/pending`.
+- **Robust Tool Execution**: All tools enforce Pydantic v2 schemas, RBAC permissions, execution timeouts, tenacity exponential backoff retries, Redis idempotency caching, and audit logging into `tool_audit_logs`.
+- **Advanced Memory Architecture**: Long-term memory supports background extraction, SHA-256 syntactic & semantic (cosine >= 0.92) deduplication, time-based TTL expiration, and user privacy endpoints (`GET /v1/memories`, `DELETE /v1/memories/{id}`, `DELETE /v1/memories`).
+- **Observability & Tracing**: OpenTelemetry and Langfuse integration capturing router decisions, tool durations, token usage & cost attribution, and quality scoring (`POST /v1/chat/{conversation_id}/feedback`).
 
 ## Running Load Tests
 
