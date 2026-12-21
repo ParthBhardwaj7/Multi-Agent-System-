@@ -38,9 +38,9 @@ Client → FastAPI (auth/validation/rate-limit)
 - **Observability** — JSON structured logs with correlation IDs, Prometheus
   metrics (HTTP/agents/LLM/tools/routing/costs), OpenTelemetry traces
   (OTLP), health/readiness endpoints, Grafana + Prometheus in compose.
-- **Evaluation** — 450-case golden dataset; automated runner measuring routing
-  accuracy, fallback accuracy, tool selection, adversarial flagging, latency
-  and token usage (heuristic baseline in CI; real LLM with `--router llm`).
+- **Evaluation** — two datasets: 105 hand-written scenarios for routing with a
+  real LLM, and 450 generated cases for the CI regression check, which uses
+  keyword rules so it needs no API key.
 - **Load testing** — Locust scenarios (10/50/100 users) with recorded results
   in [docs/performance/RESULTS.md](docs/performance/RESULTS.md).
 - **CI/CD** — GitHub Actions: lint (ruff), types (mypy), unit/integration/e2e/
@@ -151,17 +151,21 @@ pytest tests/unit tests/integration tests/e2e tests/security --cov=app
 ## Running Evaluation
 
 ```bash
-# 1. (Re)generate the 105+ golden test scenarios across 6 core categories
-python scripts/generate_scenarios.py
+# Routing accuracy of the real router: LLM + policy, 105 scenarios.
+# Uses OPENAI_BASE_URL / OPENAI_API_KEY / OPENAI_MODEL from .env.
+# Add --delay 2 on a rate-limited free tier.
+python -m tests.evaluation.run_router_eval
 
-# 2. Run the 7-metric evaluation benchmark and A/B memory experiment
+# Keyword-rule baseline, no LLM calls
 python -m tests.evaluation.run_eval
 
-# 3. Or run via pytest
-pytest tests/evaluation -v
+# CI regression check on the 450 generated cases, no LLM calls
+python scripts/run_evaluation.py
 ```
 
-Machine-readable reports land in `tests/evaluation/evaluation_report.md`.
+The first command writes `docs/evaluation/router-llm-<timestamp>.json` with the
+model name, per-category scores and every miss. The numbers in
+`BENCHMARK_REPORT.md` come from the keyword-rule baseline, not from an LLM.
 
 ## Enterprise Platform Capabilities
 

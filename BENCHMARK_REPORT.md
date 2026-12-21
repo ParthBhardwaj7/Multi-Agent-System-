@@ -4,6 +4,11 @@
 **Date**: November 2026  
 **Confidence Standard**: 95% Wilson Score Interval  
 
+> [!IMPORTANT]
+> The scores below come from keyword rules in `evaluator.py` that stand in for the
+> router. No LLM is called, and token, cost and latency figures are estimates.
+> For the real router, run `python -m tests.evaluation.run_router_eval`.
+
 ---
 
 ## 1. Benchmark Overview & Methodology
